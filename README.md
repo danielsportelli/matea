@@ -59,7 +59,19 @@ Toccando il chip di stato si apre un pannello a **due fasi che si sbloccano a ca
 
 Il pulsante in basso è **Chiudi** se non si è toccato nulla, **Salva / Annulla** se ci sono modifiche (nessuna chiusura accidentale).
 
-Da questi dati derivano gli stati mostrati in agenda: *Prova da fare*, *Prova fatta · attesa conferma*, *Trucco confermato*, *Trucco fatto*, *Annullata*. Gli incassi in sospeso compaiono come badge oro **"€ Prova"** / **"€ Saldo"**; una scheda completamente incassata e fatta mostra **"✓ Chiusa"**. I prezzi **non** sono mai registrati.
+Da questi dati derivano gli stati mostrati in agenda: *Prova da fare*, *Prova fatta · attesa conferma*, *Trucco confermato*, *Trucco fatto*, *Annullata*. Gli incassi in sospeso compaiono come badge oro **"€ Prova"** / **"€ Saldo"**; una scheda completamente incassata e fatta mostra **"✓ Chiusa"**. I prezzi non sono mai standard: si impostano per ogni scheda (vedi *Compenso e incassi*).
+
+### Compenso e incassi
+
+Il prezzo **non è standard**: si decide caso per caso (per esempio 150, 100 per un'amica, 250 per richieste particolari).
+
+- Ogni scheda ha un **prezzo totale** e un **importo per la prova** (facoltativi), da impostare quando si crea la scheda o dal passo 1 (card *Compenso*).
+- I soldi si registrano come **incassi** (importo, data, nota facoltativa) dal pannello che si apre toccando il chip di stato. Si possono registrare più pagamenti, per esempio un anticipo più grande della prova.
+- Il **saldo si calcola da solo**: prezzo totale meno tutto ciò che è stato incassato. Esempi: totale 130, prova 30, versati solo 20 → mancano 10 per la prova e il saldo a fine trucco è 110; totale 250 con 100 anticipati alla prova → il saldo è 150.
+- Nel calendario il badge mostra la cifra mancante (**"€ Prova 10"**, **"€ Saldo 110"**); il filtro *Incassi* riporta anche il **totale da incassare**.
+- "Fatta e incassata" alla chiusura della prova registra da solo l'importo previsto per la prova.
+- Gli incassi sbagliati si eliminano con due tocchi. Le schede **senza prezzo** continuano a usare le spunte *Da incassare / Incassata*.
+- I prezzi sono dati **interni**: non compaiono nel PDF.
 
 ### Che cosa succede alle date
 
@@ -106,7 +118,7 @@ Per ora **solo nel browser del dispositivo** (IndexedDB, database `matea-consule
 
 - Un solo file HTML con CSS e JavaScript inclusi, senza framework.
 - Mobile-first: `viewport-fit=cover`, **safe area generose** in alto e in basso (notch/dynamic island/barra home e barra gesti Android), campi a 16 px (niente zoom automatico su iPhone), pulsanti ad almeno 44 px.
-- Campi principali di una scheda: `anag` (contatti, date, luogo, orari), `viso`, `colori`, `asp`, `prova` (passaggi e note), `photos`, `stato`, `fase` (prova fatta / confermato / fatto), `pag` (prova e saldo incassati). Lo `stato` è derivato dalle fasi e alimenta agenda e filtri.
+- Campi principali di una scheda: `anag` (contatti, date, luogo, orari), `viso`, `colori`, `asp`, `prova` (passaggi e note), `photos`, `stato`, `fase` (prova fatta / confermato / fatto), `compenso` (prezzo totale e importo prova), `incassi` (elenco dei pagamenti ricevuti), `pag` (vecchie spunte, usate solo per le schede senza prezzo). Lo `stato` è derivato dalle fasi e alimenta agenda e filtri.
 - **Testo non selezionabile né copiabile** (tranne dentro i campi di inserimento), menu contestuale e trascinamento delle immagini disattivati. È una comodità d'uso, non una protezione: chi ha accesso alla pagina può comunque leggerne il codice.
 - **Cellulare a 10 cifre**, senza prefisso: il campo accetta solo cifre, ne permette al massimo 10 e mostra "Servono 10 cifre (n/10)"; il pannello di creazione non salva con un numero incompleto. **Email**: controllo del formato con avviso "Controlla l'indirizzo email".
 - Il marchio si scrive **MATéA** (lettere maiuscole con la é accentata minuscola), come nel logo del sito.

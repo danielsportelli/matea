@@ -227,6 +227,19 @@
   .alert-n{ display:inline-block; min-width:20px; height:20px; line-height:20px; border-radius:10px; background:#B5483F; color:#fff; font-size:11px; font-weight:700; text-align:center; margin-left:6px; padding:0 5px; }
   .later{ display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; background:transparent; border:1px dashed var(--taupe); border-radius:2px; padding:14px; min-height:50px; margin:20px 0 6px; font:600 14px 'Manrope',sans-serif; color:var(--charcoal); cursor:pointer; text-align:left; }
   .later span{ font-size:20px; font-weight:400; }
+  .pysum{ display:grid; gap:6px; background:var(--warm-white); border:1px solid var(--beige); border-radius:2px; padding:12px 14px; }
+  .pysum > div{ display:flex; justify-content:space-between; font-size:14px; }
+  .pysum > div span{ color:#6b6b6b; }
+  .pysum .due{ border-top:1px solid var(--beige); padding-top:8px; margin-top:2px; font-size:16px; }
+  .pysum .due b{ color:#8a6a1c; }
+  .pyr{ display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid var(--beige); font-size:14px; }
+  .pyr:has(.pdel){ grid-template-columns:1fr auto auto; }
+  .pyr:last-child{ border-bottom:0; }
+  .pyr span{ color:#555; }
+  .pdel{ background:none; border:0; color:var(--taupe); font:600 18px 'Manrope',sans-serif; min-width:44px; min-height:40px; cursor:pointer; }
+  .okc{ color:#4f6a53; }
+  .sumline{ margin:14px 0 6px; padding:12px 14px; background:#F5EDD6; border-radius:2px; font-size:14px; }
+  .sumline b{ font-size:18px; }
   .ov{ position:fixed; inset:0; background:rgba(43,43,43,.42); z-index:60; }
   .sheet{ position:fixed; left:0; right:0; bottom:0; z-index:61; max-width:560px; margin:0 auto; background:var(--warm-white); border-radius:12px 12px 0 0; padding:24px var(--safe-x) var(--safe-bottom); max-height:90vh; max-height:90dvh; overflow-y:auto; box-shadow:0 -10px 40px rgba(0,0,0,.18); }
   .sheet h3{ font-size:26px; margin-bottom:4px; }
@@ -461,10 +474,10 @@ function chips(path,opts,multi){
   return `<div class="chips">${opts.map(o=>`<button type="button" class="chip${set.includes(o)?' on':''}" data-chip="${path}" data-val="${esc(o)}"${multi?' data-multi':''}>${esc(o)}</button>`).join('')}</div>`;
 }
 const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-function hintFor(type,v){ v=v||''; if(type==='tel'){ const n=v.replace(/\D/g,'').length; return n&&n!==10?`Servono 10 cifre (${n}/10)`:''; } if(type==='email'){ return v&&!EMAIL_RE.test(v)?'Controlla l\'indirizzo email':''; } return ''; }
+function hintFor(type,v){ v=v||''; if(type==='money'){ return v&&!num(v)?'Inserisci un importo (es. 250 oppure 99,50)':''; } if(type==='tel'){ const n=v.replace(/\D/g,'').length; return n&&n!==10?`Servono 10 cifre (${n}/10)`:''; } if(type==='email'){ return v&&!EMAIL_RE.test(v)?'Controlla l\'indirizzo email':''; } return ''; }
 const telAttr=' inputmode="numeric" maxlength="10" pattern="[0-9]*"';
 function field(label,path,type,ph){
-  return `<label class="f">${label}</label><input type="${type||'text'}" data-bind="${path}" value="${esc(getp(S.rec,path)||'')}" placeholder="${esc(ph||'')}" autocomplete="off"${type==='tel'?telAttr:''}${type==='email'?' inputmode="email" autocapitalize="off"':''}><div class="fh">${hintFor(type,getp(S.rec,path))}</div>`;
+  return `<label class="f">${label}</label><input type="${type==='money'?'text':(type||'text')}" data-bind="${path}" value="${esc(getp(S.rec,path)||'')}" placeholder="${esc(ph||'')}" autocomplete="off"${type==='tel'?telAttr:''}${type==='email'?' inputmode="email" autocapitalize="off"':''}${type==='money'?' inputmode="decimal" data-money':''}><div class="fh">${hintFor(type,getp(S.rec,path))}</div>`;
 }
 function area(label,path,ph){
   return `<label class="f">${label}</label><textarea data-bind="${path}" placeholder="${esc(ph||'')}">${esc(getp(S.rec,path)||'')}</textarea>`;
@@ -494,14 +507,31 @@ const STATI=[
   {id:'annullato',s:'Annullati',l:'Annullata',n:'Non confermato / annullato',c:'#C4A3A0'}];
 const ATTIVI=['da-fare','attesa','confermato'];
 const stId=r=>r.stato||'da-fare';
-function payTags(r){ const st=stId(r), p=r.pag||{}, t=[]; if(st==='annullato') return t;
-  if(['attesa','confermato','concluso'].includes(st)&&!p.prova) t.push('Prova da incassare');
-  if(st==='concluso'&&!p.saldo) t.push('Saldo da incassare'); return t; }
-const isClosed=r=>stId(r)==='concluso'&&r.pag&&r.pag.prova&&r.pag.saldo;
+const num=v=>{ const n=parseFloat(String(v==null?'':v).replace(',','.')); return isFinite(n)&&n>0?Math.round(n*100)/100:0; };
+const fmtN=n=>(Math.round(n*100)/100).toLocaleString('it-IT',{minimumFractionDigits:0,maximumFractionDigits:2});
+const eur=n=>fmtN(n)+' €';
+const fmtShort=d=>d?new Date(d+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'}).replace('.',''):'';
+function payInfo(r){
+  const c=r.compenso||{}, tot=num(c.totale), pr=num(c.prova), inc=Math.round((r.incassi||[]).reduce((a,x)=>a+num(x.importo),0)*100)/100;
+  return {tot,pr,inc,res:tot?Math.max(0,Math.round((tot-inc)*100)/100):0,resProva:pr?Math.max(0,Math.round((pr-inc)*100)/100):0,amounts:!!(tot||pr)};
+}
+function addIncasso(r,importo,nota,data){ r.incassi=r.incassi||[]; r.incassi.push({id:uid(),data:data||todayIso(),importo:importo,nota:nota||''}); r.updated=Date.now(); }
+/* Cosa resta da incassare. Con il prezzo impostato il saldo è: totale - tutto ciò che è stato incassato.
+   Senza prezzo valgono le vecchie spunte (pag.prova / pag.saldo). */
+function payDue(r){
+  const st=stId(r), p=r.pag||{}, i=payInfo(r), t=[]; if(st==='annullato') return t;
+  const provaFatta=['attesa','confermato','concluso'].includes(st), conc=st==='concluso';
+  const provaTag=()=>{ if(i.pr){ if(i.resProva>0) t.push({k:'prova',label:'Prova da incassare',amt:i.resProva}); } else if(!i.tot&&!p.prova) t.push({k:'prova',label:'Prova da incassare',amt:0}); };
+  if(conc){ if(i.tot){ if(i.res>0) t.push({k:'saldo',label:'Saldo da incassare',amt:i.res}); } else { provaTag(); if(!p.saldo) t.push({k:'saldo',label:'Saldo da incassare',amt:0}); } }
+  else if(provaFatta){ provaTag(); }
+  return t;
+}
+const payTags=r=>payDue(r).map(x=>x.label);
+const isClosed=r=>{ if(stId(r)!=='concluso') return false; const i=payInfo(r), p=r.pag||{}; if(i.tot) return i.res===0; return (i.pr?i.resProva===0:!!p.prova)&&!!p.saldo; };
 function recheck(r){ const c=r.colori||{}; if(stId(r)!=='confermato'||!r.anag.dataEvento) return false; const d=daysFrom(r.anag.dataEvento); if(d<0||d>30) return false; return c.abb==='Leggera'||c.abb==='Intensa'||c.capCambio==='Cambierà'||c.sopr==='Più chiare'||c.sopr==='Più scure'; }
 const RECH='<span class="ptag" style="background:#E8EEE8;color:#3f5242" title="Ricontrolla i colori prima dell\'evento">↻ Ricontrolla colori</span>';
-const tagSpans=r=>payTags(r).map(x=>`<span class="ptag" title="${x}">€ ${x.startsWith('Prova')?'Prova':'Saldo'}</span>`).join('')+(isClosed(r)?'<span class="ptag ok">✓ Chiusa</span>':'')+(recheck(r)?RECH:'');
-const tagsHtml=r=>{ const t=payTags(r).map(x=>`<span class="ptag">€ ${x}</span>`).join(''); return (t||isClosed(r)||recheck(r))?`<div class="tags">${t}${isClosed(r)?'<span class="ptag ok">✓ Chiusa</span>':''}${recheck(r)?RECH:''}</div>`:''; };
+const tagSpans=r=>payDue(r).map(x=>`<span class="ptag" title="${x.label}${x.amt?': '+eur(x.amt):''}">€ ${x.k==='prova'?'Prova':'Saldo'}${x.amt?' '+fmtN(x.amt):''}</span>`).join('')+(isClosed(r)?'<span class="ptag ok">✓ Chiusa</span>':'')+(recheck(r)?RECH:'');
+const tagsHtml=r=>{ const t=payDue(r).map(x=>`<span class="ptag">€ ${x.label}${x.amt?' · '+eur(x.amt):''}</span>`).join(''); return (t||isClosed(r)||recheck(r))?`<div class="tags">${t}${isClosed(r)?'<span class="ptag ok">✓ Chiusa</span>':''}${recheck(r)?RECH:''}</div>`:''; };
 const stOf=r=>STATI.find(x=>x.id===stId(r))||STATI[0];
 const stChip=(r,big)=>`<button type="button" class="st${big?' big':''}" data-state="${r.id}"><i class="sd" style="background:${stOf(r).c}"></i>${stOf(r).l}</button>`;
 const recById=id=>(S.rec&&S.rec.id===id)?S.rec:S.list.find(r=>r.id===id);
@@ -563,6 +593,7 @@ function agendaHtml(){
     } else items.sort((f==='concluso'||f==='annullato')?desc:asc);
     const monthMode=(f==='concluso'||f==='annullato')||!!S.periodo;
     body=group(items,monthMode,f==='tutti');
+    if(f==='incasso'){ const sm=items.reduce((a,r)=>a+payDue(r).reduce((b,x)=>b+x.amt,0),0); if(sm>0) body=`<div class="sumline">Da incassare in totale <b>${eur(sm)}</b></div>`+body; }
     if(!items.length) body=`<div class="empty" style="padding:26px 10px">${f==='attesa'?'Nessuna scheda da confermare.':f==='incasso'?'Nessun incasso in sospeso.':f==='tutti'?'Nessuna scheda.':'Nessuna scheda in questo stato.'}</div>`;
   }
   return chipsH+per+body;
@@ -605,6 +636,9 @@ function viewAnag(){
   <div class="row"><div class="grow"><p class="hint" style="margin:0 0 6px">Inizio previsto</p><input type="time" data-bind="anag.oraInizio" value="${esc(a.oraInizio||'')}"></div>
   <div class="grow"><p class="hint" style="margin:0 0 6px">Fine massima</p><input type="time" data-bind="anag.oraFine" value="${esc(a.oraFine||'')}"></div></div>
   <p class="hint" style="margin-top:8px">${sposa?'Il trucco si fa di solito il giorno delle nozze: l\'orario massimo di fine è il vincolo da rispettare.':'Indica entro che ora il trucco deve essere concluso.'}</p>`)+
+  card('Compenso',`<p class="hint" style="margin-top:0">Il prezzo si decide caso per caso. Il saldo si calcola da solo: prezzo totale meno quanto incassato.</p>
+  <div class="row" style="align-items:flex-start"><div class="grow">${field('Prezzo totale (€)','compenso.totale','money','es. 250')}</div><div class="grow">${field('Importo prova (€)','compenso.prova','money','es. 50')}</div></div>
+  ${(()=>{ const i=payInfo(S.rec); return i.amounts?`<div class="pysum" style="margin-top:14px"><div><span>Incassato</span><b>${eur(i.inc)}</b></div>${i.tot?`<div class="due"><span>Saldo residuo</span><b>${eur(i.res)}</b></div>`:''}</div><button class="btn ghost" data-state="${S.rec.id}" style="margin-top:14px">Registra un incasso</button>`:''; })()}`)+
   card('Note',area('','anag.note','Altre informazioni utili'));
 }
 function viewViso(){
@@ -714,6 +748,13 @@ function viewProva(){
 function orario(a){ const p=[]; if(a.oraInizio) p.push('inizio dalle '+a.oraInizio); if(a.oraFine) p.push('fine entro le '+a.oraFine); return p.join(' - '); }
 function listVal(v){return Array.isArray(v)?v.join(', '):(v||'');}
 function dl(pairs){return `<dl>${pairs.filter(p=>listVal(p[1])).map(([k,v])=>`<dt>${k}</dt><dd>${esc(listVal(v))}</dd>`).join('')}</dl>`;}
+function payCard(r){
+  const i=payInfo(r); if(!i.amounts) return '';
+  const rows=(r.incassi||[]).slice().sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+  return card('Compenso e pagamenti',`<div class="pysum">${i.tot?`<div><span>Prezzo totale</span><b>${eur(i.tot)}</b></div>`:''}${i.pr?`<div><span>Importo prova</span><b>${eur(i.pr)}</b></div>`:''}<div><span>Incassato</span><b>${eur(i.inc)}</b></div>${i.tot?`<div class="due"><span>Saldo residuo</span><b>${eur(i.res)}</b></div>`:''}</div>
+  ${rows.length?`<div style="margin-top:12px">${rows.map(x=>`<div class="pyr"><span>${fmtShort(x.data)}${x.nota?' · '+esc(x.nota):''}</span><b>${eur(num(x.importo))}</b></div>`).join('')}</div>`:''}
+  <button class="btn ghost" data-state="${r.id}" style="margin-top:16px">Registra o modifica i pagamenti</button>`);
+}
 function viewRiep(){
   const r=S.rec,a=r.anag,v=r.viso,c=r.colori,s=r.asp,p=r.prova,d=c.sub&&SD[c.sub];
   const steps=p.steps.filter(x=>x.note.trim());
@@ -722,6 +763,7 @@ function viewRiep(){
   <div style="margin:0 0 20px;display:flex;align-items:center;gap:10px"><span class="muted">Stato</span>${stChip(r,1)}</div>${tagsHtml(r)?`<div style="margin:-8px 0 18px">${tagsHtml(r)}</div>`:''}
   <div class="stack" id="pdfbox" style="margin-bottom:8px">${S.pdf&&S.pdf.id===r.id?pdfButtons():`<button class="btn" data-act="pdf">Genera PDF</button>`}</div>`+
   sec('Anagrafica',dl([['Tipo evento',a.occasione],['Email',a.email],['Telefono',a.tel],[a.occasione==='Sposa'?'Data nozze':'Data',a.dataEvento],['Luogo del trucco',a.luogo],['Orario',orario(a)],['Note',a.note]]))+
+  payCard(r)+
   sec('Viso',dl([['Forma',v.forma&&FACES[v.forma].n],['Pelle',v.pelle],['Occhi',v.occhi],['Labbra',v.labbra],['Note',v.note]]))+
   sec('Colori per il trucco',dl([['Sottotono',c.sottotono],['Intensità',c.croma],['Profondità',c.profondita],['Capelli',c.capelli],['Occhi',c.occhiCol],['Famiglia',c.sub&&subName(c.sub)]])+(d?palette([...d.occhi,...d.labbra,...d.blush]):'')+dl([['Piacciono alla cliente',c.gusti],['Scelti per il trucco',c.scelti],['Abbronzatura prevista',c.abb],['Capelli',c.capCambio==='Cambierà'?'Cambierà'+(c.capNuovi?': '+c.capNuovi:''):c.capCambio],['Sopracciglia previste',c.sopr],['Fondotinta alla prova',c.fondoOggi],['Fondotinta previsto per il giorno',c.fondoStima],['Note',c.note]]))+
   sec('Aspettative',dl([['Stile',s.stili],['Finish',s.finish],['Occhi',s.occhi],['Labbra',s.labbra],['Resistenza',s.resa],['Abito',[s.abito,s.abitoNote].filter(Boolean).join(' · ')],['Riferimenti',s.rif],['Da evitare',s.evitare],['Allergie',s.allergie]]))+
@@ -740,7 +782,7 @@ function render(keepScroll){
 }
 
 /* ====================== PANNELLI (bottom sheet) ====================== */
-function nf(label,k,type,ph){ return `<label class="f">${label}</label><input type="${type||'text'}" data-nb="${k}" value="${esc(S.nuovo[k]||'')}" placeholder="${esc(ph||'')}" autocomplete="off"${type==='tel'?telAttr:''}${type==='email'?' inputmode="email" autocapitalize="off"':''}><div class="fh">${hintFor(type,S.nuovo[k])}</div>`; }
+function nf(label,k,type,ph){ return `<label class="f">${label}</label><input type="${type==='money'?'text':(type||'text')}" data-nb="${k}" value="${esc(S.nuovo[k]||'')}" placeholder="${esc(ph||'')}" autocomplete="off"${type==='tel'?telAttr:''}${type==='email'?' inputmode="email" autocapitalize="off"':''}${type==='money'?' inputmode="decimal" data-money':''}><div class="fh">${hintFor(type,S.nuovo[k])}</div>`; }
 function renderSheet(){
   const el=$('#sheet'), sh=S.sheet;
   if(!sh){ el.innerHTML=''; document.body.style.overflow=''; return; }
@@ -748,20 +790,31 @@ function renderSheet(){
   let h='';
   if(sh.type==='stato'){
     const r=recById(sh.id); if(!r){S.sheet=null;return renderSheet();}
-    const d=sh.draft, dirty=statoDirty();
-    h=`<h3>${esc(fullName(r))}</h3><p class="muted">Aggiorna le fasi della scheda.</p>
+    const d=sh.draft, dirty=statoDirty(), i=payInfo(r);
+    const ln=txt=>`<p class="note" style="margin-top:12px">${txt}</p>`;
+    const provaPay=!d.provaFatta?'':(i.pr?ln(`Prova ${eur(i.pr)} · ${i.resProva>0?`mancano <b>${eur(i.resProva)}</b>`:'<b class="okc">incassata</b>'}`):(!i.tot?`<span class="f2">Pagamento</span>${seg('provaInc',[[0,'Da incassare','warn'],[1,'Incassata','ok']],d.provaInc)}`:''));
+    const saldoPay=!d.defFatto?'':(i.tot?ln(`Saldo · ${i.res>0?`mancano <b>${eur(i.res)}</b>`:'<b class="okc">incassato</b>'}`):`<span class="f2">Pagamento</span>${seg('defInc',[[0,'Da incassare','warn'],[1,'Incassato','ok']],d.defInc)}`);
+    h=`<h3>${esc(fullName(r))}</h3><p class="muted">Aggiorna le fasi e i pagamenti della scheda.</p>
     <div class="phase"><div class="ph-h"><span class="ph-n">1</span><b>Prova trucco</b></div>
       <span class="f2">Stato</span>${seg('provaFatta',[[0,'Da fare'],[1,'Fatta']],d.provaFatta)}
-      ${d.provaFatta?`<span class="f2">Pagamento</span>${seg('provaInc',[[0,'Da incassare','warn'],[1,'Incassata','ok']],d.provaInc)}`:''}
+      ${provaPay}
     </div>
     <div class="phase${d.provaFatta?'':' locked'}"><div class="ph-h"><span class="ph-n">2</span><b>Trucco definitivo</b></div>
       ${d.provaFatta?`<span class="f2">Conferma</span>${seg('confermato',[[0,'Da confermare'],[1,'Confermato']],d.confermato)}
       ${d.confermato?`<span class="f2">Data del trucco definitivo</span><input type="date" data-dd value="${esc(d.dataEvento)}"><span class="f2">Trucco</span>${seg('defFatto',[[0,'Da fare'],[1,'Fatto']],d.defFatto)}`:''}
-      ${d.defFatto?`<span class="f2">Pagamento</span>${seg('defInc',[[0,'Da incassare','warn'],[1,'Incassato','ok']],d.defInc)}`:''}`
+      ${saldoPay}`
       :`<p class="note">Si sblocca quando la prova trucco è fatta.</p>`}
     </div>
+    ${payBlock(r,sh,d,i)}
     <div class="chips" style="margin-top:18px"><button class="chip${d.annullata?' on':''}" data-seg="annullata" data-val="${d.annullata?0:1}">Scheda annullata / non confermata</button></div>
     <div class="stack" style="margin-top:24px">${dirty?'<button class="btn" data-act="savestato">Salva</button><button class="btn ghost" data-act="sheetclose">Annulla</button>':'<button class="btn ghost" data-act="sheetclose">Chiudi</button>'}</div>`;
+  } else if(sh.type==='compenso'){
+    const r=recById(sh.id);
+    h=`<h3>Compenso</h3><p class="muted">${esc(fullName(r))}</p>
+    <label class="f">Prezzo totale (€)</label><input type="text" inputmode="decimal" data-money data-cp="tot" value="${esc(sh.tot)}" placeholder="es. 250"><div class="fh"></div>
+    <label class="f">Importo da versare per la prova (€)</label><input type="text" inputmode="decimal" data-money data-cp="prova" value="${esc(sh.prova)}" placeholder="es. 50"><div class="fh"></div>
+    <p class="hint" style="margin-top:12px">Il saldo è il prezzo totale meno tutto ciò che è stato incassato.</p>
+    <div class="stack" style="margin-top:22px"><button class="btn" data-act="cpsave">Salva</button><button class="btn ghost" data-act="cpcancel">Annulla</button></div>`;
   } else if(sh.type==='sposta'){
     const r=recById(sh.id), prova=sh.kind==='prova';
     h=`<h3>${sh.kind==='nodata'?'Imposta la data':'Sposta'}</h3><p class="muted">${esc(fullName(r))} · ${prova?'prova trucco':'trucco definitivo'}</p>
@@ -777,12 +830,31 @@ function renderSheet(){
     <label class="f">Tipo di evento</label><div class="chips">${['Sposa','Cerimonia','Serata / evento','Servizio foto','Quotidiano','Altro'].map(o=>`<button class="chip${S.nuovo.occasione===o?' on':''}" data-nbchip="${esc(o)}">${o}</button>`).join('')}</div>
     <div class="row" style="align-items:flex-start"><div class="grow" style="flex:1.15">${nf('Giorno della prova','dataProva','date')}</div><div class="grow">${nf('Ora','oraProva','time')}</div></div>
     ${nf('Data dell\'evento (se già nota)','dataEvento','date')}
+    <div class="row" style="align-items:flex-start"><div class="grow">${nf('Prezzo totale (€)','totale','money','es. 250')}</div><div class="grow">${nf('Importo prova (€)','provaImp','money','es. 50')}</div></div>
     <div class="stack" style="margin-top:26px"><button class="btn" data-act="savenew">Crea appuntamento in agenda</button><button class="btn sage" data-act="savenewgo">Inizia subito e compila</button><button class="btn ghost" data-act="sheetclose">Annulla</button></div>`;
   }
   const keep=el.querySelector('.sheet'); const top=keep?keep.scrollTop:0;
   el.innerHTML=`<div class="ov" data-act="overlay"></div><div class="sheet" role="dialog" aria-modal="true">${h}</div>`;
   const ns=el.querySelector('.sheet'); if(ns) ns.scrollTop=top;
 }
+function payBlock(r,sh,d,i){
+  if(!i.amounts) return `<div class="phase"><div class="ph-h"><span class="ph-n">€</span><b>Compenso</b></div><p class="note">Imposta il prezzo concordato: incassi e saldo si calcolano da soli.</p><button class="btn ghost sm" data-act="cpedit" style="margin-top:12px">Imposta il compenso</button></div>`;
+  const rows=(r.incassi||[]).slice().sort((a,b)=>(a.data||'').localeCompare(b.data||'')).map(x=>`<div class="pyr"><span>${fmtShort(x.data)}${x.nota?' · '+esc(x.nota):''}</span><b>${eur(num(x.importo))}</b><button class="pdel" data-delpay="${x.id}" aria-label="Elimina incasso">${sh.delArm===x.id?'Elimina?':'×'}</button></div>`).join('');
+  const quick=[];
+  if(d.provaFatta&&i.pr&&i.resProva>0) quick.push(`<button class="btn sage sm" data-act="quickpay" data-kind="prova">Incassa la prova · ${eur(i.resProva)}</button>`);
+  if(d.defFatto&&i.tot&&i.res>0) quick.push(`<button class="btn sage sm" data-act="quickpay" data-kind="saldo">Incassa il saldo · ${eur(i.res)}</button>`);
+  const p=sh.pay;
+  return `<div class="phase"><div class="ph-h"><span class="ph-n">€</span><b>Pagamenti</b></div>
+    <div class="pysum" style="margin-top:14px">${i.tot?`<div><span>Prezzo totale</span><b>${eur(i.tot)}</b></div>`:''}${i.pr?`<div><span>Importo prova</span><b>${eur(i.pr)}</b></div>`:''}<div><span>Incassato</span><b>${eur(i.inc)}</b></div>${i.tot?`<div class="due"><span>Saldo residuo</span><b>${eur(i.res)}</b></div>`:''}</div>
+    ${rows?`<div style="margin-top:12px">${rows}</div>`:''}
+    ${quick.length?`<div class="stack" style="margin-top:14px">${quick.join('')}</div>`:''}
+    <span class="f2">Registra un incasso</span>
+    <div class="row" style="align-items:flex-start"><div class="grow"><input type="text" inputmode="decimal" data-money data-pf="importo" placeholder="Importo €" value="${esc(p.importo)}"></div><div class="grow"><input type="date" data-pf="data" value="${esc(p.data)}"></div></div>
+    <input type="text" data-pf="nota" placeholder="Nota (facoltativa)" value="${esc(p.nota)}" style="margin-top:8px">
+    <button class="btn" data-act="addpay" style="margin-top:10px">Registra incasso</button>
+    <button class="linkbtn" data-act="cpedit" style="margin-top:6px">Modifica prezzo e importo prova</button></div>`;
+}
+function openStato(r){ S.sheet={type:'stato',id:r.id,draft:draftFrom(r),pay:{importo:'',data:todayIso(),nota:''}}; renderSheet(); }
 function draftFrom(r){
   const st=stId(r), f=r.fase||{}, p=r.pag||{}, an=st==='annullato';
   const provaFatta=['attesa','confermato','concluso'].includes(st)||(an&&!!f.provaFatta);
@@ -792,7 +864,7 @@ function draftFrom(r){
 }
 function applyDraft(r,d){
   r.fase={provaFatta:d.provaFatta,confermato:d.confermato,defFatto:d.defFatto};
-  r.pag={prova:d.provaFatta&&d.provaInc,saldo:d.defFatto&&d.defInc};
+  { const i=payInfo(r), o=r.pag||{}; r.pag={prova:(i.pr||i.tot)?!!o.prova:(d.provaFatta&&d.provaInc),saldo:i.tot?!!o.saldo:(d.defFatto&&d.defInc)}; }
   r.stato=d.annullata?'annullato':d.defFatto?'concluso':d.confermato?'confermato':d.provaFatta?'attesa':'da-fare';
   if(d.confermato&&d.dataEvento) r.anag.dataEvento=d.dataEvento;
   r.updated=Date.now();
@@ -812,10 +884,13 @@ async function saveNuovo(go){
   const dg=(n.tel||'').replace(/\D/g,'');
   if(n.tel&&dg.length!==10){ toast('Il cellulare deve avere 10 cifre'); return; }
   if(n.email&&!EMAIL_RE.test(n.email.trim())){ toast('Controlla l\'indirizzo email'); return; }
+  const T=num(n.totale), P=num(n.provaImp);
+  if(P&&T&&P>T){ toast('L\'importo della prova non può superare il prezzo totale'); return; }
   if(!n.dataProva){ if(go) n.dataProva=todayIso(); else { toast('Inserisci il giorno della prova'); return; } }
   const r=newRec();
   Object.assign(r.anag,{nome:n.nome.trim(),cognome:n.cognome.trim(),tel:n.tel.trim(),email:n.email.trim(),occasione:n.occasione,dataProva:n.dataProva,oraProva:n.oraProva,dataEvento:n.dataEvento});
   r.stato='da-fare'; r.step=0;
+  if(T||P) r.compenso={totale:T||undefined,prova:P||undefined};
   await dbPut(r); S.list=await dbAll(); closeSheet();
   if(go){ S.rec=S.list.find(x=>x.id===r.id)||r; S.step=0; render(); } else { render(true); toast('Appuntamento creato in agenda'); }
 }
@@ -825,14 +900,18 @@ async function go(step){ await saveNow(); S.step=Math.max(0,Math.min(STEPS.lengt
 async function home(){ await saveNow(); S.rec=null; S.list=await dbAll(); render(); }
 
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('[data-qa],[data-chip],[data-act],[data-open],[data-sdel],[data-pdel],[data-goto],[data-state],[data-seg],[data-nbchip],[data-filtro]'); if(!t) return;
+  const t=e.target.closest('[data-qa],[data-chip],[data-act],[data-open],[data-sdel],[data-pdel],[data-goto],[data-state],[data-seg],[data-nbchip],[data-filtro],[data-delpay]'); if(!t) return;
   if(t.dataset.qa){ e.stopPropagation(); const r=recById(t.dataset.id), at=attention(r);
     if(t.dataset.qa==='fatta'){ const d=draftFrom(r); if(at.kind==='prova') d.provaFatta=true; else { d.confermato=true; d.defFatto=true; } applyDraft(r,d); await dbPut(r); render(true); toast(at.kind==='prova'?'Prova segnata come fatta: ora è in Da confermare':'Trucco segnato come fatto'); }
     else if(t.dataset.qa==='sposta'){ S.sheet={type:'sposta',id:r.id,kind:at.kind,date:at.kind==='prova'?(r.anag.dataProva||''):(r.anag.dataEvento||''),ora:r.anag.oraProva||''}; renderSheet(); }
-    else { S.sheet={type:'stato',id:r.id,draft:draftFrom(r)}; renderSheet(); }
+    else { openStato(r); }
+    return; }
+  if(t.dataset.delpay){ const sh=S.sheet, r=recById(sh.id);
+    if(sh.delArm===t.dataset.delpay){ r.incassi=(r.incassi||[]).filter(x=>x.id!==t.dataset.delpay); r.updated=Date.now(); sh.delArm=null; await dbPut(r); renderSheet(); render(true); toast('Incasso eliminato'); }
+    else { sh.delArm=t.dataset.delpay; renderSheet(); }
     return; }
   if(t.dataset.filtro){ S.filtro=t.dataset.filtro; $('#agenda').innerHTML=agendaHtml(); return; }
-  if(t.dataset.state){ e.stopPropagation(); const r=recById(t.dataset.state); S.sheet={type:'stato',id:r.id,draft:draftFrom(r)}; renderSheet(); return; }
+  if(t.dataset.state){ e.stopPropagation(); const r=recById(t.dataset.state); openStato(r); return; }
   if(t.dataset.seg){ segSet(t.dataset.seg,t.dataset.val); renderSheet(); return; }
   if(t.dataset.nbchip){ S.nuovo.occasione=S.nuovo.occasione===t.dataset.nbchip?'':t.dataset.nbchip; renderSheet(); return; }
   if(t.dataset.chip){
@@ -848,16 +927,22 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pdel){ S.rec.photos=S.rec.photos.filter(f=>f.id!==t.dataset.pdel); touch(); render(true); return; }
   switch(t.dataset.act){
     case 'new': S.rec=newRec(); S.step=0; await saveNow(); render(); break;
-    case 'newappt': S.nuovo={nome:'',cognome:'',tel:'',email:'',occasione:'',dataProva:'',oraProva:'',dataEvento:''}; S.sheet={type:'nuovo'}; renderSheet(); break;
+    case 'newappt': S.nuovo={nome:'',cognome:'',tel:'',email:'',occasione:'',dataProva:'',oraProva:'',dataEvento:'',totale:'',provaImp:''}; S.sheet={type:'nuovo'}; renderSheet(); break;
     case 'savenew': saveNuovo(false); break;
     case 'savenewgo': saveNuovo(true); break;
     case 'sheetclose': closeSheet(); break;
     case 'piu': S.piu=!S.piu; $('#agenda').innerHTML=agendaHtml(); break;
     case 'savesposta': { const sh=S.sheet, r=recById(sh.id); if(!sh.date){ toast('Inserisci la data'); break; } if(sh.kind==='prova'){ r.anag.dataProva=sh.date; r.anag.oraProva=sh.ora||''; } else r.anag.dataEvento=sh.date; r.updated=Date.now(); await dbPut(r); closeSheet(); render(true); toast('Data aggiornata'); break; }
-    case 'overlay': if(S.sheet&&S.sheet.type==='stato'&&statoDirty()) toast('Modifiche non salvate: usa Salva o Annulla'); else closeSheet(); break;
+    case 'addpay': { const sh=S.sheet, r=recById(sh.id), v=num(sh.pay.importo); if(!v){ toast('Inserisci l\'importo incassato'); break; } addIncasso(r,v,(sh.pay.nota||'').trim(),sh.pay.data); sh.pay={importo:'',data:todayIso(),nota:''}; await dbPut(r); renderSheet(); render(true); toast('Incasso registrato: '+eur(v)); break; }
+    case 'quickpay': { const sh=S.sheet, r=recById(sh.id), i=payInfo(r), k=t.dataset.kind, v=k==='prova'?i.resProva:i.res; if(v>0){ addIncasso(r,v,k==='prova'?'Prova':'Saldo'); await dbPut(r); renderSheet(); render(true); toast('Incasso registrato: '+eur(v)); } break; }
+    case 'cpedit': { const sh=S.sheet, r=recById(sh.id), c=r.compenso||{}; S.sheet={type:'compenso',id:r.id,tot:c.totale?String(c.totale).replace('.',','):'',prova:c.prova?String(c.prova).replace('.',','):'',back:sh}; renderSheet(); break; }
+    case 'cpsave': { const sh=S.sheet, r=recById(sh.id), T=num(sh.tot), P=num(sh.prova); if(P&&T&&P>T){ toast('L\'importo della prova non può superare il prezzo totale'); break; } r.compenso={totale:T||undefined,prova:P||undefined}; r.updated=Date.now(); await dbPut(r); S.sheet=sh.back; renderSheet(); render(true); toast('Compenso salvato'); break; }
+    case 'cpcancel': S.sheet=S.sheet.back; renderSheet(); break;
+    case 'overlay': if(S.sheet&&S.sheet.type==='compenso'){ S.sheet=S.sheet.back; renderSheet(); break; }
+      if(S.sheet&&S.sheet.type==='stato'&&statoDirty()) toast('Modifiche non salvate: usa Salva o Annulla'); else closeSheet(); break;
     case 'savestato': { const sh=S.sheet, r=recById(sh.id); if(sh.draft.confermato&&!sh.draft.dataEvento&&!sh.draft.annullata){ toast('Inserisci la data del trucco definitivo'); break; } applyDraft(r,sh.draft); await dbPut(r); closeSheet(); render(true); toast('Salvato'); break; }
     case 'close': if(stId(S.rec)==='da-fare'){ S.sheet={type:'chiudi'}; renderSheet(); } else { await home(); toast('Agenda aggiornata'); } break;
-    case 'closepaid': { const d=draftFrom(S.rec); d.provaFatta=true; d.provaInc=true; applyDraft(S.rec,d); } await saveNow(); closeSheet(); await home(); toast('Agenda aggiornata: la scheda è in Da confermare'); break;
+    case 'closepaid': { const d=draftFrom(S.rec); d.provaFatta=true; d.provaInc=true; applyDraft(S.rec,d); const i=payInfo(S.rec); if(i.pr&&i.resProva>0) addIncasso(S.rec,i.resProva,'Prova'); } await saveNow(); closeSheet(); await home(); toast('Agenda aggiornata: la scheda è in Da confermare'); break;
     case 'closeunpaid': { const d=draftFrom(S.rec); d.provaFatta=true; d.provaInc=false; applyDraft(S.rec,d); } await saveNow(); closeSheet(); await home(); toast('Agenda aggiornata: la scheda è in Da confermare'); break;
     case 'closeno': closeSheet(); await home(); toast('Agenda aggiornata'); break;
     case 'home': home(); break;
@@ -871,14 +956,17 @@ document.addEventListener('click',async e=>{
 document.addEventListener('toggle',e=>{ const d=e.target; if(d.dataset&&d.dataset.how) S.open[d.dataset.how]=d.open; },true);
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.hasAttribute('data-money')){ const mv=t.value.replace(/[^0-9.,]/g,''); if(mv!==t.value) t.value=mv; }
   if(t.type==='tel'&&(t.dataset.bind||t.dataset.nb)){ const dg=t.value.replace(/\D/g,'').slice(0,10); if(dg!==t.value) t.value=dg; }
   if(t.dataset.nb){ S.nuovo[t.dataset.nb]=t.value; }
   else if(t.dataset.sp){ S.sheet[t.dataset.sp]=t.value; }
+  else if(t.dataset.pf){ S.sheet.pay[t.dataset.pf]=t.value; }
+  else if(t.dataset.cp){ S.sheet[t.dataset.cp]=t.value; }
   else if(t.hasAttribute('data-dd')){ S.sheet.draft.dataEvento=t.value; }
   else if(t.dataset.bind){ setp(S.rec,t.dataset.bind,t.value); touch(); }
   else if(t.dataset.step){ const s=S.rec.prova.steps.find(x=>x.id===t.dataset.step); if(s){ s[t.dataset.k]=t.value; touch(); } }
   else if(t.id==='search'){ S.q=t.value; $('#clist').innerHTML=homeList(); }
-  const fh=t.nextElementSibling; if(fh&&fh.classList&&fh.classList.contains('fh')) fh.textContent=hintFor(t.type,t.value);
+  const fh=t.nextElementSibling; if(fh&&fh.classList&&fh.classList.contains('fh')) fh.textContent=hintFor(t.hasAttribute('data-money')?'money':t.type,t.value);
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
